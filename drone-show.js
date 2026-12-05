@@ -1023,12 +1023,15 @@
     const left = (W - portraitW) * 0.5;
 
     // Drone spacing & patch radius (Section 4)
-    const sp = Math.max(
+    let sp = Math.max(
       5,
       Math.sqrt((skinArea * scale * scale) / (2400 * 0.62 * clamp(portraitW / 900, 0.6, 1)))
     );
+    if (isHighKeySketch) {
+      sp = clamp(Math.min(sp, portraitW / 105), 3.6, 5.2);
+    }
     const rad = Math.max(1, Math.round((sp / scale) * 0.4));
-    const dotRadius = Math.max(1.4, sp * 0.2);
+    const dotRadius = isHighKeySketch ? Math.max(1.15, sp * 0.22) : Math.max(1.4, sp * 0.2);
 
     // Spatial hash for fast minimum-distance checks
     const cellSize = sp;
@@ -1220,48 +1223,50 @@
     }
 
     // 2) Skin FILL: hex grid (row step sp*0.866, odd rows shifted sp/2), min dist 0.62*sp
-    const rowStep = sp * 0.866;
-    const minHexDist = 0.62 * sp;
-    let rowIdx = 0;
-    for (let sy = top; sy < top + portraitH; sy += rowStep, rowIdx++) {
-      const shift = (rowIdx % 2) * (sp * 0.5);
-      for (let sx = left + shift; sx < left + portraitW; sx += sp) {
-        const px = Math.round((sx - left) / scale);
-        const py = Math.round((sy - top) / scale);
-        if (px < 0 || px >= aw || py < 0 || py >= ah) continue;
-        const p = py * aw + px;
-        if (!bustMask[p]) continue;
+    if (!isHighKeySketch) {
+      const rowStep = sp * 0.866;
+      const minHexDist = 0.62 * sp;
+      let rowIdx = 0;
+      for (let sy = top; sy < top + portraitH; sy += rowStep, rowIdx++) {
+        const shift = (rowIdx % 2) * (sp * 0.5);
+        for (let sx = left + shift; sx < left + portraitW; sx += sp) {
+          const px = Math.round((sx - left) / scale);
+          const py = Math.round((sy - top) / scale);
+          if (px < 0 || px >= aw || py < 0 || py >= ah) continue;
+          const p = py * aw + px;
+          if (!bustMask[p]) continue;
 
-        const patch = samplePatch(px, py);
-        if (!patch) continue;
+          const patch = samplePatch(px, py);
+          if (!patch) continue;
 
-        const inFace = faceMask[p] === 1;
-        if (!inFace && patch.skinFrac <= 0.5) continue;
+          const inFace = faceMask[p] === 1;
+          if (!inFace && patch.skinFrac <= 0.5) continue;
 
-        // Face clarity: gap detection on the face
-        if (inFace) {
-          const { hue, sat } = rgbToHueSat(patch.avgR, patch.avgG, patch.avgB);
-          const isLips = (hue < 15 || hue > 335) && sat > 0.3;
-          const isGap =
-            patch.darkFrac > 0.30 ||
-            (patch.avgL < patch.localAvg17 * 0.80 && !isLips) ||
-            patch.avgL < FACE_L * 0.6;
+          // Face clarity: gap detection on the face
+          if (inFace) {
+            const { hue, sat } = rgbToHueSat(patch.avgR, patch.avgG, patch.avgB);
+            const isLips = (hue < 15 || hue > 335) && sat > 0.3;
+            const isGap =
+              patch.darkFrac > 0.30 ||
+              (patch.avgL < patch.localAvg17 * 0.80 && !isLips) ||
+              patch.avgL < FACE_L * 0.6;
 
-          if (isGap) {
-            // Hidden eyelid drone for dark eye spots
-            if (isEyeRegion(px, py) && patch.hasEyeMix && isClear(sx, sy, minHexDist)) {
-              addPlaced(makePortraitDrone(px, py, patch, false, true));
+            if (isGap) {
+              // Hidden eyelid drone for dark eye spots
+              if (isEyeRegion(px, py) && patch.hasEyeMix && isClear(sx, sy, minHexDist)) {
+                addPlaced(makePortraitDrone(px, py, patch, false, true));
+              }
+              continue;
             }
-            continue;
           }
-        }
 
-        if (!isClear(sx, sy, minHexDist)) continue;
-        addPlaced(makePortraitDrone(px, py, patch, false, false));
+          if (!isClear(sx, sy, minHexDist)) continue;
+          addPlaced(makePortraitDrone(px, py, patch, false, false));
+        }
       }
     }
 
-    // 3) Hair and clothes as LINES (never filled): strongest 38% gradient on non-skin bust pixels
+    // 3) Hair, clothes, and pencil-sketch strokes as LINES
     const gradList = [];
     for (let y = 1; y < ah - 1; y++) {
       for (let x = 1; x < aw - 1; x++) {
@@ -1276,21 +1281,35 @@
           -blurL[(y - 1) * aw + (x - 1)] - 2 * blurL[(y - 1) * aw + x] - blurL[(y - 1) * aw + (x + 1)] +
           blurL[(y + 1) * aw + (x - 1)] + 2 * blurL[(y + 1) * aw + x] + blurL[(y + 1) * aw + (x + 1)];
         const mag = Math.hypot(gx, gy);
-        gradList.push({ x, y, mag });
+        if (isHighKeySketch) {
+          const ink = Math.max(0, 0.86 - normL[p]);
+          const score = ink * 1.15 + mag * 0.75;
+          if (score > 0.14) gradList.push({ x, y, mag: score, ink });
+        } else {
+          gradList.push({ x, y, mag, ink: 0 });
+        }
       }
     }
 
     if (gradList.length > 0) {
       gradList.sort((a, b) => b.mag - a.mag);
-      const keepCount = Math.floor(gradList.length * 0.38);
+      const keepCount = isHighKeySketch ? gradList.length : Math.floor(gradList.length * 0.38);
+      const lineSpacing = isHighKeySketch ? 0.76 * sp : 0.98 * sp;
       for (let i = 0; i < keepCount; i++) {
-        const { x, y } = gradList[i];
+        const { x, y, ink } = gradList[i];
         const sx = left + x * scale;
         const sy = top + y * scale;
-        if (!isClear(sx, sy, 0.98 * sp)) continue;
+        if (!isClear(sx, sy, lineSpacing)) continue;
         const patch = samplePatch(x, y);
         if (!patch) continue;
-        addPlaced(makePortraitDrone(x, y, patch, true, false));
+        const drone = makePortraitDrone(x, y, patch, true, false);
+        if (isHighKeySketch) {
+          const bright = clamp(0.45 + ink * 1.1, 0.45, 1);
+          drone.r = Math.round(255 * bright);
+          drone.g = Math.round(225 * bright);
+          drone.b = Math.round(190 * bright);
+        }
+        addPlaced(drone);
       }
     }
 
