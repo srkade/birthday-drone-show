@@ -1014,12 +1014,12 @@
     const hasName = currentName.trim().length > 0;
     const textH = hasName ? Math.min(H * 0.06, W * 0.1) : 0;
     const gap = hasName ? H * 0.02 : 0;
-    const room = horizon - H * (W > H ? 0.14 : 0.11);
-    const scale = Math.min((W * 0.9) / aw, (room - textH - gap) / ah);
+    const room = horizon - H * (W > H ? 0.09 : 0.08);
+    const scale = Math.min((W * 0.94) / aw, (room - textH - gap) / ah);
     const portraitW = aw * scale;
     const portraitH = ah * scale;
     const spare = room - portraitH - gap - textH;
-    const top = Math.max(0.025 * H, W > H ? spare - H * 0.04 : spare * 0.45);
+    const top = Math.max(0.02 * H, W > H ? spare - H * 0.02 : spare * 0.4);
     const left = (W - portraitW) * 0.5;
 
     // Drone spacing & patch radius (Section 4)
@@ -1028,7 +1028,7 @@
       Math.sqrt((skinArea * scale * scale) / (2400 * 0.62 * clamp(portraitW / 900, 0.6, 1)))
     );
     if (isHighKeySketch) {
-      sp = clamp(Math.min(sp, portraitW / 105), 3.6, 5.2);
+      sp = clamp(Math.min(sp, portraitW / 120), 3.2, 4.6);
     }
     const rad = Math.max(1, Math.round((sp / scale) * 0.4));
     const dotRadius = isHighKeySketch ? Math.max(1.15, sp * 0.22) : Math.max(1.4, sp * 0.2);
