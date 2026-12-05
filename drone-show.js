@@ -669,8 +669,10 @@
       face.cx, face.cy, face.rx * 1.2, face.ry * 1.2
     );
     let subjectMask = finalPass.mask;
+    let usedFallbackOval = false;
     if (finalPass.ratio < 0.05 || finalPass.ratio > 0.92) {
       subjectMask = makeSoftBustOval(aw, ah, face);
+      usedFallbackOval = true;
     }
 
     // d) Exposure normalization inside the subject
@@ -751,6 +753,18 @@
     const faceAvgL = fCount > 0 ? fSumL / fCount : 0.6;
     const FACE_L = Math.max(0.3, faceAvgL);
 
+    // Detect high-key pencil sketch / line drawing on bright paper
+    let chromaSumAll = 0;
+    const rawLList = [];
+    for (let p = 0; p < n; p++) {
+      const i = p * 4;
+      const maxC = Math.max(data[i], data[i + 1], data[i + 2]);
+      const minC = Math.min(data[i], data[i + 1], data[i + 2]);
+      chromaSumAll += maxC - minC;
+      rawLList.push(rawL[p]);
+    }
+    const isHighKeySketch = (chromaSumAll / n) < 16 && percentile(rawLList, 0.70) > 0.78;
+
     const skinMask = new Uint8Array(n);
     const faceMask = new Uint8Array(n);
     for (let y = 0; y < ah; y++) {
@@ -760,6 +774,14 @@
         const dx = (x - face.cx) / face.rx;
         const dy = (y - face.cy) / face.ry;
         if (dx * dx + dy * dy <= 1) faceMask[p] = 1;
+
+        if (isHighKeySketch) {
+          // On a pencil sketch, only shaded tones (not blank white paper) count as skin fill
+          if (faceMask[p] && normL[p] > 0.45 && normL[p] < 0.92) {
+            skinMask[p] = 1;
+          }
+          continue;
+        }
 
         const j = p * 3;
         const dr = rgb[j] - avgSkin[0];
@@ -821,6 +843,7 @@
       aw, ah, rgb, normL, blurL, integralL,
       subjectMask, bustMask, faceMask, skinMask,
       skinArea, face, FACE_L, avgSkin,
+      usedFallbackOval, isHighKeySketch,
     };
   }
 
@@ -984,6 +1007,7 @@
       aw, ah, rgb, normL, blurL, integralL,
       bustMask, faceMask, skinMask,
       skinArea, face, FACE_L, avgSkin,
+      usedFallbackOval, isHighKeySketch,
     } = analysis;
 
     // Layout (Section 3)
@@ -1116,7 +1140,17 @@
         ? tintDroneColor(avgSkin[0], avgSkin[1], avgSkin[2], FACE_L, false)
         : tintDroneColor(patch.avgR, patch.avgG, patch.avgB, patch.avgL, isHairOrClothes);
 
-      const fade = 0.12 + 0.88 * smoothstep((ah * 0.985 - py) / (ah * 0.2));
+      let fade = 0.12 + 0.88 * smoothstep((ah * 0.985 - py) / (ah * 0.2));
+
+      // If we used the soft bust-oval fallback, fade smoothly near the oval edge instead of a hard border
+      if (usedFallbackOval) {
+        const hdx = (px - face.cx) / (face.rx * 1.35);
+        const hdy = (py - face.cy) / (face.ry * 1.3);
+        const sdx = (px - face.cx) / (face.w * 1.9);
+        const sdy = (py - (face.cy + face.h * 1.25)) / (face.h * 1.4);
+        const ovalR = Math.min(Math.hypot(hdx, hdy), Math.hypot(sdx, sdy));
+        fade *= 1 - smoothstep((ovalR - 0.72) / 0.28);
+      }
 
       // Hair sway weight & side
       const fdx = (px - face.cx) / face.rx;
@@ -1146,20 +1180,22 @@
       };
     };
 
-    // 1) Silhouette: real edge of subject against background (not bust's bottom curve)
+    // 1) Silhouette: real edge of subject against background (skip if using fallback oval)
     const edgePoints = [];
-    for (let y = 1; y < ah - 1; y++) {
-      for (let x = 1; x < aw - 1; x++) {
-        const p = y * aw + x;
-        if (!bustMask[p]) continue;
-        // Check if on subject-background boundary (ignore bottom curve cutoff)
-        const bdx = (x - face.cx) / (aw * 0.5);
-        const maxY = ah * 0.985 - ah * 0.06 * bdx * bdx;
-        if (y >= maxY - 2) continue;
+    if (!usedFallbackOval) {
+      for (let y = 1; y < ah - 1; y++) {
+        for (let x = 1; x < aw - 1; x++) {
+          const p = y * aw + x;
+          if (!bustMask[p]) continue;
+          // Check if on subject-background boundary (ignore bottom curve cutoff)
+          const bdx = (x - face.cx) / (aw * 0.5);
+          const maxY = ah * 0.985 - ah * 0.06 * bdx * bdx;
+          if (y >= maxY - 2) continue;
 
-        const isBoundary =
-          !bustMask[p - 1] || !bustMask[p + 1] || !bustMask[p - aw] || !bustMask[p + aw];
-        if (isBoundary) edgePoints.push({ x, y });
+          const isBoundary =
+            !bustMask[p - 1] || !bustMask[p + 1] || !bustMask[p - aw] || !bustMask[p + aw];
+          if (isBoundary) edgePoints.push({ x, y });
+        }
       }
     }
 
@@ -1230,7 +1266,8 @@
     for (let y = 1; y < ah - 1; y++) {
       for (let x = 1; x < aw - 1; x++) {
         const p = y * aw + x;
-        if (!bustMask[p] || faceMask[p] || skinMask[p]) continue;
+        if (!bustMask[p]) continue;
+        if (!isHighKeySketch && (faceMask[p] || skinMask[p])) continue;
         const gx =
           -blurL[(y - 1) * aw + (x - 1)] + blurL[(y - 1) * aw + (x + 1)] -
           2 * blurL[y * aw + (x - 1)] + 2 * blurL[y * aw + (x + 1)] -
