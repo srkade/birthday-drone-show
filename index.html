@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Drone show</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Single full-screen canvas for sky, fireworks, drones, and skyline -->
+  <canvas id="scene"></canvas>
+
+  <!-- Welcome screen shown only when no photo is loaded -->
+  <div id="welcome" class="welcome hidden" aria-live="polite">
+    <div class="welcome-card">
+      <h1>Drone Show Portrait</h1>
+      <p class="welcome-sub">Turn any photo into a glowing drone light show. Your photo stays right on your computer.</p>
+      <input
+        id="welcomeName"
+        class="welcome-name"
+        type="text"
+        maxlength="24"
+        placeholder="Optional name in drones"
+        aria-label="Optional name in drones"
+      >
+      <button id="welcomeChooseBtn" class="welcome-btn" type="button">Choose a photo</button>
+      <p class="welcome-hint">or drop one anywhere on this page</p>
+    </div>
+  </div>
+
+  <!-- Hidden file picker for loading a local photo -->
+  <input id="photoInput" type="file" accept="image/*" hidden>
+
+  <!-- Bottom-centre glass control bar -->
+  <nav id="controls" class="controls" aria-label="Drone show controls">
+    <button id="btnPhoto" class="ctrl-btn" type="button" title="Choose photo (U)" aria-label="Choose photo">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+      </svg>
+    </button>
+    <button id="btnName" class="ctrl-btn" type="button" title="Set name (N)" aria-label="Set name">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z"/>
+      </svg>
+    </button>
+    <button id="btnReplay" class="ctrl-btn" type="button" title="Replay show (R)" aria-label="Replay show">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/>
+      </svg>
+    </button>
+    <button id="btnSave" class="ctrl-btn" type="button" title="Save image (S)" aria-label="Save image">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+      </svg>
+    </button>
+    <button id="btnSound" class="ctrl-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
+      <svg id="iconSoundOn" class="hidden" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+      </svg>
+      <svg id="iconSoundOff" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+      </svg>
+    </button>
+  </nav>
+
+  <script src="photo.js"></script>
+  <script src="drone-show.js"></script>
+</body>
+</html>
